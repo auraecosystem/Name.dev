@@ -92,7 +92,7 @@ export default function Home() {
       </div>}
       {status && <p className="status" role="status">{status}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {registration && <pre className="result" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(registration,null,2)}</pre>}
+      {registration !== null && <pre className="result" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(registration,null,2)}</pre>}
     </section>
     <section className="panel"><h2>Sandbox first</h2><p className="muted">The default environment is Name.com sandbox. Sandbox registrations do not create public domains or incur production charges. Production requires an explicit server-side environment and credential change.</p></section>
     <footer>Credentials remain on the server. This starter is a single-operator console, not a multi-tenant customer checkout system.</footer>
