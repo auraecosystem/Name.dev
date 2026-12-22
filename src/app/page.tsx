@@ -20,6 +20,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [availability, setAvailability] = useState<AvailabilityResult | null>(null);
   const [registration, setRegistration] = useState<unknown>(null);
+  const [connection, setConnection] = useState<{ ok: boolean; environment?: string; message?: string; response?: unknown } | null>(null);
 
   async function callApi(path: string, body: unknown, key?: string) {
     const response = await fetch(path, {
@@ -34,6 +35,18 @@ export default function Home() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Request failed.");
     return data;
+  }
+
+  async function testConnection() {
+    setBusy(true); setError(""); setStatus(""); setConnection(null);
+    try {
+      const response = await fetch("/api/namecom/hello", { headers: { "x-name-dev-admin-token": adminToken }, cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Name.com connection test failed.");
+      setConnection(data);
+      setStatus("Name.com Core API connection successful.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Connection test failed."); }
+    finally { setBusy(false); }
   }
 
   async function checkAvailability() {
@@ -78,7 +91,9 @@ export default function Home() {
     <p className="sub">Name.dev is a domain control surface powered by the Name.com Core API. Search first, verify pricing, then register deliberately.</p>
     <section className="panel stack">
       <div><h2>Connection access</h2><p className="muted">Enter the application access token configured by the server operator. It is kept in this page's memory only.</p></div>
-      <div><label htmlFor="adminToken">Name.dev access token</label><input id="adminToken" type="password" autoComplete="off" placeholder="Application access token" value={adminToken} onChange={e=>setAdminToken(e.target.value)}/></div>
+      <div><label htmlFor="adminToken">Name.dev access token</label><input id="adminToken" type="password" autoComplete="off" placeholder="Application access token" value={adminToken} onChange={e=>{setAdminToken(e.target.value);setConnection(null);}}/></div>
+      <div className="field"><button disabled={busy || !adminToken} onClick={testConnection}>{busy ? "Testing…" : "Test Name.com connection"}</button></div>
+      {connection && <pre className="result" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(connection,null,2)}</pre>}
     </section>
     <section className="panel">
       <h2>Find a domain</h2>
