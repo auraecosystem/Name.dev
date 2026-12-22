@@ -2,6 +2,19 @@ import { apiError, nameComRequest, normalizeDomain, requireAppAccess, NameComErr
 
 export const runtime = "nodejs";
 
+export async function GET(request: Request) {
+  try {
+    requireAppAccess(request);
+    const url = new URL(request.url);
+    const page = Math.max(1, Math.min(10000, Number(url.searchParams.get("page") || 1)));
+    const perPage = Math.max(1, Math.min(100, Number(url.searchParams.get("perPage") || 50)));
+    if (!Number.isInteger(page) || !Number.isInteger(perPage)) {
+      return Response.json({ error: "page and perPage must be integers." }, { status: 400 });
+    }
+    return Response.json(await nameComRequest(`/domains?page=${page}&perPage=${perPage}`));
+  } catch (error) { return apiError(error); }
+}
+
 export async function POST(request: Request) {
   try {
     requireAppAccess(request);
@@ -16,7 +29,6 @@ export async function POST(request: Request) {
       throw new NameComError("A valid Idempotency-Key header is required for registration.", 400);
     }
 
-    // Re-check purchasability immediately before any purchase operation.
     const availability = await nameComRequest<{ results?: Array<{ domainName: string; purchasable?: boolean; purchaseType?: string; premium?: boolean }> }>(
       "/domains:checkAvailability",
       { method: "POST", body: JSON.stringify({ domainNames: [domainName], purchaseType: "registration" }) }
@@ -28,7 +40,6 @@ export async function POST(request: Request) {
     if (match.premium || (match.purchaseType && match.purchaseType !== "registration")) {
       return Response.json({ error: "Premium or non-standard acquisition is not enabled in this checkout flow.", availability }, { status: 409 });
     }
-
     if (body.tldRequirements !== undefined && (!body.tldRequirements || typeof body.tldRequirements !== "object" || Array.isArray(body.tldRequirements))) {
       return Response.json({ error: "tldRequirements must be an object." }, { status: 400 });
     }
@@ -45,7 +56,5 @@ export async function POST(request: Request) {
       body: JSON.stringify(payload)
     });
     return Response.json(result, { status: 201 });
-  } catch (error) {
-    return apiError(error);
-  }
+  } catch (error) { return apiError(error); }
 }
