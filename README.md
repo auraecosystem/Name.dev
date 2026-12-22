@@ -1,6 +1,6 @@
 # Name.dev
 
-A server-side Name.com Core API integration for the Aura Ecosystem. The initial application provides a domain availability console, guarded registration flow, and DNS record API routes.
+A server-side Name.com Core API integration for the Aura Ecosystem. The application provides domain availability checks, registration, domain status/settings, renewals, and DNS record management.
 
 ## Stack
 
@@ -40,14 +40,18 @@ Production must use `NAMECOM_ENV=production` with production credentials. Do not
 
 All routes require `x-name-dev-admin-token`.
 
+- `GET /api/domains?page=1&perPage=50` — list account domains.
 - `POST /api/domains/availability` — check 1–50 fully qualified domains using `domains:checkAvailability`, scoped to standard registration.
-- `POST /api/domains` — rechecks availability and registers a domain. The server blocks premium and non-registration purchases.
+- `POST /api/domains` — rechecks availability and registers a domain. Requires `Idempotency-Key`; premium and non-registration purchases are blocked.
+- `GET /api/domains/:domainName` — retrieve domain status and expiry details.
+- `PATCH /api/domains/:domainName` — update supported settings: autorenew, transfer lock, privacy, and nameservers.
+- `POST /api/domains/:domainName/renew` — renew an existing domain. Premium renewals require the exact `purchasePrice` returned by Name.com pricing for the same term.
 - `GET /api/domains/:domainName/records` — list DNS records.
 - `POST /api/domains/:domainName/records` — create a DNS record.
 - `PUT /api/domains/:domainName/records/:recordId` — update a DNS record.
 - `DELETE /api/domains/:domainName/records/:recordId` — delete a DNS record.
 
-Registration requires an `Idempotency-Key` header. The UI creates one UUID per purchase attempt and reuses it for any retry implemented by the client. The UI includes an explicit confirmation step before registration. The API independently checks availability immediately before purchase.
+The UI includes an explicit confirmation step before initial registration. The registration API independently checks availability immediately before purchase and forwards the idempotency key to Name.com.
 
 ## Security and production hardening
 
@@ -59,6 +63,7 @@ This is an initial single-operator starter. Before offering it to customers:
 - Add DNS record schema validation per record type and ownership checks.
 - Add automated unit, route, and sandbox integration tests.
 - Never log authorization headers, API tokens, or customer identity documents.
+- Add explicit confirmation workflows around renewal and destructive DNS/settings changes before exposing those operations in a customer-facing UI.
 
 ## Verification
 
@@ -69,4 +74,5 @@ This is an initial single-operator starter. Before offering it to customers:
 - https://docs.name.com/api/v1/overview
 - https://docs.name.com/api/v1/reference/domains/check-availability
 - https://docs.name.com/api/v1/reference/domains/create-domain
+- https://docs.name.com/api/v1/reference/domains/renew-domain
 - https://docs.name.com/resources/faq
