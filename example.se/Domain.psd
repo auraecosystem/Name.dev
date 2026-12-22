@@ -6,7 +6,7 @@ curl --request POST \
   --header "Content-Type: application/json" \
   --data '{
     "domain": {
-      "domainName": "example.se"
+      "domainName": "web4.se"
     },
     "tldRequirements": {
       "X-NICSE-IDNUMBER": "YOUR_VALID_IDNUMBER"
