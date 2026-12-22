@@ -40,6 +40,8 @@ Production must use `NAMECOM_ENV=production` with production credentials. Do not
 
 All routes require `x-name-dev-admin-token`.
 
+- `GET /api/namecom/hello` — verify the configured Name.com Core API credentials and connectivity. The dashboard exposes this as **Test Name.com connection**.
+
 - `GET /api/domains?page=1&perPage=50` — list account domains.
 - `POST /api/domains/availability` — check 1–50 fully qualified domains using `domains:checkAvailability`, scoped to standard registration.
 - `POST /api/domains` — rechecks availability and registers a domain. Requires `Idempotency-Key`; premium and non-registration purchases are blocked.
