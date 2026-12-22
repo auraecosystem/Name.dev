@@ -13,16 +13,21 @@ export default function Home() {
   const [adminToken, setAdminToken] = useState("");
   const [domain, setDomain] = useState("");
   const [years, setYears] = useState("1");
+  const [tldRequirements, setTldRequirements] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [availability, setAvailability] = useState<AvailabilityResult | null>(null);
   const [registration, setRegistration] = useState<unknown>(null);
 
-  async function callApi(path: string, body: unknown) {
+  async function callApi(path: string, body: unknown, idempotencyKey?: string) {
     const response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-name-dev-admin-token": adminToken },
+      headers: {
+        "Content-Type": "application/json",
+        "x-name-dev-admin-token": adminToken,
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {})
+      },
       body: JSON.stringify(body)
     });
     const data = await response.json();
@@ -43,10 +48,20 @@ export default function Home() {
 
   async function registerDomain() {
     if (!availability?.purchasable) return;
+    let requirements: Record<string, string> | undefined;
+    if (tldRequirements.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(tldRequirements);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+        requirements = parsed as Record<string, string>;
+      } catch { setError("TLD requirements must be a valid JSON object."); return; }
+    }
     if (!window.confirm(`Register ${domain} for ${years} year(s) in the configured Name.com environment?`)) return;
     setBusy(true); setError(""); setStatus("");
     try {
-      const data = await callApi("/api/domains", { domainName: domain, years: Number(years) });
+      const data = await callApi("/api/domains", {
+        domainName: domain, years: Number(years), ...(requirements ? { tldRequirements: requirements } : {})
+      }, crypto.randomUUID());
       setRegistration(data); setStatus("Registration request accepted by Name.com.");
     } catch (e) { setError(e instanceof Error ? e.message : "Registration failed."); }
     finally { setBusy(false); }
@@ -67,7 +82,11 @@ export default function Home() {
       <p className="muted">Check a fully qualified domain name. Availability and pricing can change; the server checks again before registration.</p>
       <div className="field"><input aria-label="Domain name" placeholder="yourbrand.com" value={domain} onChange={e=>{setDomain(e.target.value);setAvailability(null);setRegistration(null);}}/><button disabled={busy || !adminToken || !domain.trim()} onClick={checkAvailability}>{busy ? "Working…" : "Check availability"}</button></div>
       {availability && <div className="result"><div><strong>{availability.domainName}</strong><div className="small">{availability.premium ? "Premium domain" : "Standard registration"}</div></div><div>{availability.purchasePrice !== undefined ? String(availability.purchasePrice) : "Price returned at checkout"}</div></div>}
-      {availability?.purchasable && <div className="field"><select aria-label="Registration period" value={years} onChange={e=>setYears(e.target.value)}><option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="5">5 years</option><option value="10">10 years</option></select><button disabled={busy} onClick={registerDomain}>Review & register</button></div>}
+      {availability?.purchasable && <div className="stack" style={{marginTop:16}}>
+        <div className="field"><select aria-label="Registration period" value={years} onChange={e=>setYears(e.target.value)}><option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="5">5 years</option><option value="10">10 years</option></select></div>
+        <div><label htmlFor="tldRequirements">Registry-specific requirements (optional JSON)</label><input id="tldRequirements" placeholder={'{"X-NICSE-IDNUMBER":"your-valid-id"}'} value={tldRequirements} onChange={e=>setTldRequirements(e.target.value)}/><p className="small">Only enter valid information required by the relevant registry. Requirements differ by TLD.</p></div>
+        <button disabled={busy} onClick={registerDomain}>Review & register</button>
+      </div>}
       {status && <p className="status" role="status">{status}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {registration && <pre className="result" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(registration,null,2)}</pre>}
