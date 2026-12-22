@@ -1,4 +1,5 @@
 import "server-only";
+import { timingSafeEqual } from "node:crypto";
 
 const BASE_URLS = {
   sandbox: "https://api.dev.name.com/core/v1",
@@ -11,20 +12,10 @@ function config() {
   const environment = (process.env.NAMECOM_ENV || "sandbox") as Environment;
   const username = process.env.NAMECOM_USERNAME;
   const token = process.env.NAMECOM_API_TOKEN;
-
-  if (!(environment in BASE_URLS)) {
-    throw new Error("NAMECOM_ENV must be sandbox or production.");
-  }
-  if (!username || !token) {
-    throw new Error("Name.com credentials are not configured on the server.");
-  }
-  if (environment === "sandbox" && !username.endsWith("-test")) {
-    throw new Error('Sandbox NAMECOM_USERNAME must end with "-test".');
-  }
-  if (environment === "production" && username.endsWith("-test")) {
-    throw new Error("Production username must not end with -test.");
-  }
-
+  if (!(environment in BASE_URLS)) throw new Error("NAMECOM_ENV must be sandbox or production.");
+  if (!username || !token) throw new Error("Name.com credentials are not configured on the server.");
+  if (environment === "sandbox" && !username.endsWith("-test")) throw new Error('Sandbox NAMECOM_USERNAME must end with "-test".');
+  if (environment === "production" && username.endsWith("-test")) throw new Error("Production username must not end with -test.");
   return {
     baseUrl: BASE_URLS[environment],
     authorization: `Basic ${Buffer.from(`${username}:${token}`).toString("base64")}`
@@ -32,20 +23,13 @@ function config() {
 }
 
 export class NameComError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-    public readonly details?: unknown
-  ) {
+  constructor(message: string, public readonly status: number, public readonly details?: unknown) {
     super(message);
     this.name = "NameComError";
   }
 }
 
-export async function nameComRequest<T>(
-  path: string,
-  init: RequestInit = {}
-): Promise<T> {
+export async function nameComRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { baseUrl, authorization } = config();
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
@@ -58,37 +42,24 @@ export async function nameComRequest<T>(
     },
     signal: init.signal ?? AbortSignal.timeout(15_000)
   });
-
   const raw = await response.text();
   let payload: unknown = {};
-  try {
-    payload = raw ? JSON.parse(raw) : {};
-  } catch {
-    payload = { message: raw || "Name.com returned an unreadable response." };
-  }
-
+  try { payload = raw ? JSON.parse(raw) : {}; }
+  catch { payload = { message: raw || "Name.com returned an unreadable response." }; }
   if (!response.ok) {
     const body = payload as { message?: string; details?: unknown };
-    throw new NameComError(
-      body.message || `Name.com request failed (${response.status}).`,
-      response.status,
-      body.details
-    );
+    throw new NameComError(body.message || `Name.com request failed (${response.status}).`, response.status, body.details);
   }
   return payload as T;
 }
 
 export function requireAppAccess(request: Request): void {
   const expected = process.env.NAMEDEV_ADMIN_TOKEN;
-  if (!expected) {
-    throw new Error("NAMEDEV_ADMIN_TOKEN is not configured.");
-  }
+  if (!expected) throw new Error("NAMEDEV_ADMIN_TOKEN is not configured.");
   const supplied = request.headers.get("x-name-dev-admin-token") || "";
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !require("node:crypto").timingSafeEqual(a, b)) {
-    throw new NameComError("Unauthorized.", 401);
-  }
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new NameComError("Unauthorized.", 401);
 }
 
 export function normalizeDomain(input: unknown): string {
@@ -102,10 +73,7 @@ export function normalizeDomain(input: unknown): string {
 
 export function apiError(error: unknown) {
   if (error instanceof NameComError) {
-    return Response.json(
-      { error: error.message, details: error.details },
-      { status: error.status }
-    );
+    return Response.json({ error: error.message, details: error.details }, { status: error.status });
   }
   const message = error instanceof Error ? error.message : "Unexpected server error.";
   const status = message.includes("not configured") ? 503 : 500;
